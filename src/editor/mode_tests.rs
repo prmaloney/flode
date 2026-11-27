@@ -224,6 +224,17 @@ fn delete_key_also_removes_the_selection_in_edit_mode() {
 }
 
 #[test]
+fn delete_and_backspace_remove_the_selection_in_keyboard_mode() {
+    for key in [KeyCode::Delete, KeyCode::Backspace] {
+        let mut graph = row();
+        graph.select(0);
+        let mut ed = editor(&mut graph);
+        plain(&mut ed, key);
+        assert_eq!(ed.graph.nodes.len(), 2, "{key:?} deleted the selected node");
+    }
+}
+
+#[test]
 fn keyboard_mode_x_still_shifts_the_octave_as_before() {
     let mut graph = row();
     let mut ed = editor(&mut graph);

@@ -16,7 +16,8 @@
 //! safe in Keyboard mode this way.
 //!
 //! Edit mode turns the piano off and gives plain letters to the editor instead: G grabs the
-//! selection, X and Delete remove it, A selects everything, and Alt+A clears the selection.
+//! selection, X removes it, A selects everything, and Alt+A clears the selection. Delete and
+//! Backspace remove the selection in either mode, since neither is a piano key.
 //! Command+X removes a node and reconnects around it, Blender's node editor trick for deleting
 //! without breaking the chain it sat in. `EDIT_BINDINGS` holds these, since they would shadow the
 //! piano in Keyboard mode. `lookup_edit` checks them, and `NodeEditor` only calls it in Edit mode.
@@ -41,7 +42,7 @@ pub(super) enum Shortcut {
     /// Starts a modal grab of the selection, in Edit mode. Handled on its own in `shortcut_event`
     /// since it starts an interaction rather than changing the graph right away.
     Grab,
-    /// Removes the selection, in Edit mode.
+    /// Removes the selection.
     DeleteSelection,
     /// Removes the selection, in Edit mode, reconnecting whatever fed each node straight to
     /// whatever it fed. Blender's node editor calls this Delete and Reconnect.
@@ -63,7 +64,7 @@ struct Binding {
 
 /// Every shortcut that is safe in Keyboard mode: none of these shadow a piano key without Shift
 /// or the command key held.
-const BINDINGS: [Binding; 8] = [
+const BINDINGS: [Binding; 10] = [
     Binding {
         key: KeyCode::A,
         shift: true,
@@ -120,6 +121,20 @@ const BINDINGS: [Binding; 8] = [
         command: false,
         shortcut: Shortcut::Escape,
     },
+    Binding {
+        key: KeyCode::Delete,
+        shift: false,
+        alt: false,
+        command: false,
+        shortcut: Shortcut::DeleteSelection,
+    },
+    Binding {
+        key: KeyCode::Backspace,
+        shift: false,
+        alt: false,
+        command: false,
+        shortcut: Shortcut::DeleteSelection,
+    },
 ];
 
 /// True if the key that the system uses for its own shortcuts is down: Command on macOS, Control
@@ -160,7 +175,7 @@ pub(super) fn lookup(key: KeyCode, modifiers: Modifiers) -> Option<Shortcut> {
 /// The letter shortcuts Edit mode gives to the editor, on keys the piano would otherwise use in
 /// Keyboard mode. Kept apart from `BINDINGS` so a Keyboard-mode lookup, and the test that checks
 /// `BINDINGS` never shadows a piano key, see none of these.
-const EDIT_BINDINGS: [Binding; 6] = [
+const EDIT_BINDINGS: [Binding; 5] = [
     Binding {
         key: KeyCode::G,
         shift: false,
@@ -170,13 +185,6 @@ const EDIT_BINDINGS: [Binding; 6] = [
     },
     Binding {
         key: KeyCode::X,
-        shift: false,
-        alt: false,
-        command: false,
-        shortcut: Shortcut::DeleteSelection,
-    },
-    Binding {
-        key: KeyCode::Delete,
         shift: false,
         alt: false,
         command: false,
@@ -338,6 +346,21 @@ mod tests {
         assert_eq!(lookup(KeyCode::Q, Modifiers::SHIFT), None);
     }
 
+    /// Delete and Backspace (the Delete key on a Mac sends Backspace) remove the selection in
+    /// either mode, and only with no modifier held.
+    #[test]
+    fn delete_and_backspace_remove_the_selection() {
+        for key in [KeyCode::Delete, KeyCode::Backspace] {
+            assert_eq!(
+                lookup(key, Modifiers::default()),
+                Some(Shortcut::DeleteSelection)
+            );
+            assert_eq!(lookup(key, Modifiers::SHIFT), None);
+            assert_eq!(lookup(key, Modifiers::ALT), None);
+            assert_eq!(lookup(key, COMMAND), None);
+        }
+    }
+
     /// No shortcut shadows a piano key without Shift or the command key, or the octave keys at
     /// all.
     #[test]
@@ -359,7 +382,7 @@ mod tests {
         }
     }
 
-    /// The Edit-mode letter shortcuts: a plain G, X, Delete, and A, and Alt+A.
+    /// The Edit-mode letter shortcuts: a plain G, X, and A, and Alt+A.
     #[test]
     fn edit_bindings_cover_grab_delete_and_select_all() {
         assert_eq!(
@@ -370,10 +393,9 @@ mod tests {
             lookup_edit(KeyCode::X, Modifiers::default()),
             Some(Shortcut::DeleteSelection)
         );
-        assert_eq!(
-            lookup_edit(KeyCode::Delete, Modifiers::default()),
-            Some(Shortcut::DeleteSelection)
-        );
+        // Delete and Backspace are in `BINDINGS`, so they work in Keyboard mode too.
+        assert_eq!(lookup_edit(KeyCode::Delete, Modifiers::default()), None);
+        assert_eq!(lookup_edit(KeyCode::Backspace, Modifiers::default()), None);
         assert_eq!(
             lookup_edit(KeyCode::A, Modifiers::default()),
             Some(Shortcut::SelectAll)

@@ -107,12 +107,18 @@ pub(super) fn draw_editor(
 
         // Ordinary wires go under the nodes. The wire a dragged node would splice into, and the
         // wire being dragged, go over them so they stay visible.
+        let cut = graph.cut_links();
         for (index, connection) in graph.connections.iter().enumerate() {
             if graph.link_target == Some(index) {
                 continue;
             }
             if let Some(curve) = graph.link_curve(connection) {
-                draw_curve(frame, &curve, wire_color(connection.out), 2.0);
+                let color = if cut.contains(connection) {
+                    LOOP_WIRE_COLOR
+                } else {
+                    wire_color(connection.out)
+                };
+                draw_curve(frame, &curve, color, 2.0);
             }
         }
 

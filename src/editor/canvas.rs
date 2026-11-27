@@ -595,6 +595,10 @@ impl<'a> NodeEditor<'a> {
         if let Some(changed) = self.run_group_shortcut(shortcut) {
             return changed;
         }
+        // Delete removes the whole selection, in either mode, so it needs no single selected node.
+        if shortcut == Shortcut::DeleteSelection {
+            return self.run_edit_shortcut(shortcut);
+        }
         // The quick add box needs no selection. It waits while a node is being placed, so one
         // press sets down one node.
         if shortcut == Shortcut::QuickAdd {
@@ -619,8 +623,9 @@ impl<'a> NodeEditor<'a> {
                 let cursor = self.graph.view.to_world(self.graph.last_screen);
                 self.duplicate_and_place(index, cursor)
             }
-            // Edit mode's letter shortcuts never reach here: `shortcut_event` looks a key up
-            // with `lookup`, which does not know about them. `edit_shortcut_event` runs them.
+            // Grab, Select all and the rest of Edit mode's letter shortcuts never reach here:
+            // `shortcut_event` looks a key up with `lookup`, which does not know about them.
+            // `edit_shortcut_event` runs them.
             Shortcut::Grab
             | Shortcut::DeleteSelection
             | Shortcut::DeleteInPlace
@@ -629,7 +634,7 @@ impl<'a> NodeEditor<'a> {
         }
     }
 
-    /// Handles a key event for Edit mode's own shortcuts: G, X, Delete, A, and Alt+A. None if no
+    /// Handles a key event for Edit mode's own shortcuts: G, X, A, and Alt+A. None if no
     /// Edit-mode shortcut uses the key, so it is simply swallowed (Edit mode runs no piano).
     pub(super) fn edit_shortcut_event(
         &mut self,

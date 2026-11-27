@@ -27,8 +27,9 @@ only if it needs `Shift` or `Cmd`, which the piano ignores.
 | `Shift+G` | Both | Group the selected nodes ([Groups](groups.md)). `Cmd+G` does the same where the host passes it on |
 | `Shift+Alt+G` | Both | Ungroup the selected group. `Cmd+Shift+G` does the same where the host passes it on |
 | `Esc` | Both | Close the open group, or close an open menu or box first. A text box keeps `Esc` for itself |
+| `Delete` / `Backspace` | Both | Remove the selection. The Delete key on a Mac sends Backspace. A text box keeps both for itself |
 | `G` | Edit | Grab the selection. It follows the cursor with no button held. A click or `Enter` sets it down, splicing a lone node into the wire under it. `Esc` or a right click cancels and snaps every node back |
-| `X` or `Delete` | Edit | Remove the selection |
+| `X` | Edit | Remove the selection |
 | `Cmd+X` | Edit | Remove the selection and reconnect around it (Blender's Delete and Reconnect). A node with one clear through path, such as a filter, an effect, a map, a math node or an arpeggiator, hands what fed it to what it fed. A node with no such path, such as the output, is just removed. Deleting a run of nodes bypasses the whole run. Also in the right-click menu |
 | `A` | Edit | Select every node |
 | `Alt+A` | Edit | Clear the selection |

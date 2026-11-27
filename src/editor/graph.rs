@@ -124,7 +124,7 @@ pub(super) enum EditorMode {
     /// has.
     #[default]
     Keyboard,
-    /// The keyboard is handed to the editor instead: G grabs the selection, X and Delete remove
+    /// The keyboard is handed to the editor instead: G grabs the selection, X removes
     /// it, A selects everything, and Alt+A clears the selection. The piano does not run at all.
     Edit,
 }
@@ -1509,6 +1509,29 @@ impl Graph {
                 .filter_map(|(flat, pool)| {
                     let shown = cache.shown.iter().position(|&found| found == Some(flat))?;
                     Some((shown, pool))
+                })
+                .collect()
+        })
+    }
+
+    /// The audio wires on show that the compiler cuts because they close a loop. A wire that
+    /// crosses a group pin has no counterpart among the shown wires and is not reported.
+    pub(super) fn cut_links(&self) -> Vec<Connection> {
+        if !self.has_groups() {
+            return self.wiring().cut_links();
+        }
+        self.with_flat_cache(|cache| {
+            let wiring = Wiring::new(&cache.flat.nodes, &cache.flat.links);
+            let shown = |flat: usize| cache.shown.iter().position(|&found| found == Some(flat));
+            wiring
+                .cut_links()
+                .into_iter()
+                .filter_map(|link| {
+                    Some(Connection {
+                        from: shown(link.from)?,
+                        to: shown(link.to)?,
+                        ..link
+                    })
                 })
                 .collect()
         })

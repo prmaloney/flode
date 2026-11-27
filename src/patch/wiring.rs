@@ -656,6 +656,29 @@ impl<'a> Wiring<'a> {
         found
     }
 
+    /// The audio wires that close a loop in a slot that feeds the output. The compiler cuts each
+    /// one, so the input it feeds plays as if nothing were wired to it.
+    pub fn cut_links(&self) -> Vec<Connection> {
+        let Some(output) = self.first_output() else {
+            return Vec::new();
+        };
+        let mut found = Vec::new();
+        for slot in 0..MAX_SLOTS.min(self.nodes[output].used) {
+            let Some(link) = self.input_link(output, Port::Slot(slot)) else {
+                continue;
+            };
+            let mut pools = [0u8; EFFECT_KINDS];
+            let mut builder = LaneBuilder::new(&mut pools, false);
+            builder.place_link(self, link);
+            for cut in builder.cut {
+                if !found.contains(&cut) {
+                    found.push(cut);
+                }
+            }
+        }
+        found
+    }
+
     /// Builds the arena of the slot fed by `from`, and hands out instances from `pools`. A slot
     /// that only overflows because of its monitors is built again without them, so a monitor never
     /// silences a slot. None means the slot is silent.
@@ -933,6 +956,8 @@ struct LaneBuilder<'p> {
     /// oscillators fed by different note sources only follows this first one; see
     /// `LaneGraph::notes_slot`.
     notes_slot: Option<usize>,
+    /// The wires that close a loop, which the walk left unplugged.
+    cut: Vec<Connection>,
 }
 
 impl<'p> LaneBuilder<'p> {
@@ -948,6 +973,7 @@ impl<'p> LaneBuilder<'p> {
             attached: Vec::new(),
             monitor_pools: Vec::new(),
             notes_slot: None,
+            cut: Vec::new(),
         }
     }
 
@@ -960,6 +986,18 @@ impl<'p> LaneBuilder<'p> {
             self.place_monitors(wiring, node, position);
         }
         Some(position)
+    }
+
+    /// Places the node a wire comes from. A wire back to a node on the path closes a loop. It is
+    /// cut, so the input it feeds is left empty, and the wire is remembered.
+    fn place_link(&mut self, wiring: &Wiring, link: &Connection) -> Option<u8> {
+        if self.path.contains(&link.from) {
+            if !self.cut.contains(link) {
+                self.cut.push(*link);
+            }
+            return None;
+        }
+        self.place(wiring, link.from)
     }
 
     /// Places a stage for every monitor that listens to `node`, whose own stage or whose upstream
@@ -1020,7 +1058,7 @@ impl<'p> LaneBuilder<'p> {
                         .find(|port| port.is_audio());
                     let link = first_audio.and_then(|port| wiring.input_link(node, port));
                     self.path.push(node);
-                    let source = link.and_then(|link| self.place(wiring, link.from));
+                    let source = link.and_then(|link| self.place_link(wiring, link));
                     self.path.pop();
                     return source;
                 }
@@ -1056,7 +1094,7 @@ impl<'p> LaneBuilder<'p> {
             .filter(|port| port.is_audio());
         for (input, port) in ports.take(params.input_count()).enumerate() {
             if let Some(link) = wiring.input_link(node, port) {
-                inputs[input] = self.place(wiring, link.from);
+                inputs[input] = self.place_link(wiring, link);
             }
         }
         self.path.pop();
@@ -1418,6 +1456,26 @@ mod tests {
         assert_eq!(lane.stages.len(), 2);
         assert_eq!(lane.stages[0].inputs, [None, None]);
         assert!(in_signal_order(&lane));
+    }
+
+    /// The wire that closes a loop is reported, and only that one.
+    #[test]
+    fn the_wire_that_closes_a_loop_is_reported() {
+        let mut nodes = vec![
+            node(NodeKind::Filter),
+            node(NodeKind::Filter),
+            node(NodeKind::Output),
+        ];
+        nodes[2].used = 1;
+        let links = vec![
+            audio(0, 1, Port::Audio),
+            audio(1, 0, Port::Audio),
+            audio(1, 2, Port::Slot(0)),
+        ];
+        assert_eq!(
+            Wiring::new(&nodes, &links).cut_links(),
+            [audio(1, 0, Port::Audio)]
+        );
     }
 
     /// A slot that needs more stages than fit goes silent instead of playing part of its chain.
